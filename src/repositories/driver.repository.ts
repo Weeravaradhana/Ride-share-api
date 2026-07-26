@@ -1,4 +1,4 @@
-import {Collection, Db, ObjectId} from 'mongodb';
+import {Collection, Db, ObjectId, type Filter,type Document} from 'mongodb';
 import type {IDriver} from "../models/driver.model.js";
 
 export class DriverRepository{
@@ -59,7 +59,7 @@ export class DriverRepository{
       });
 
      await this.db.collection('drivers').createIndex(
-       { isAvailable: 1, vehicleType: 1, preferredZones: 1 },
+       { isAvailable: 1, vehicleType: 1, preferredZones: 1, rating: -1 },
        { name: 'idx_available_vehicle' }
      );
    }
@@ -97,6 +97,33 @@ export class DriverRepository{
 
    public async findById(driverId: ObjectId): Promise<IDriver | null>{
       return await this.collection.findOne({_id: driverId});
+   }
+
+   public async findAvailableDriversForRide(vehicleType: 'CAR' | 'TUK' | 'BIKE', zone: string, minRating: number = 4.0):Promise<IDriver[]>{
+      const filter: Filter<IDriver> = {
+          $and: [
+              {isAvailable: true},
+              {vehicleType: vehicleType},
+              {preferredZones: zone},
+              {rating: minRating}
+          ]
+      };
+
+      return await this.collection.find(filter).sort({rating: -1}).limit(10).toArray();
+   }
+
+   public async getSearchExecutionState(vehicleType: 'CAR' | 'TUK' | 'BIKE', zone: string, minRating: number = 4.0):Promise<Document>{
+      const filter: Filter<IDriver> = {
+          $and:[
+              {isAvailable: true},
+              {vehicleType: vehicleType},
+              {preferredZones: zone},
+              {rating: {$gte: minRating}}
+          ]
+      };
+
+      return await this.collection.find(filter).sort({rating: -1}).limit(10).explain('executionStats');
+
    }
 
 }
