@@ -1,13 +1,16 @@
 import {Collection, Db, ObjectId, type Filter,type Document} from 'mongodb';
 import type {IDriver} from "../models/driver.model.js";
+import type {IRide} from "../models/ride.model.js";
 
 export class DriverRepository{
   private collection: Collection<IDriver>;
   private db: Db;
+  private riderCollection: Collection<IRide>;
 
   constructor(db:Db) {
     this.db = db;
     this.collection = db.collection<IDriver>('drivers');
+    this.riderCollection = db.collection<IRide>("riders");
   }
 
    public async initializeSchemaAndIndexes(): Promise<void> {
@@ -124,6 +127,51 @@ export class DriverRepository{
 
       return await this.collection.find(filter).sort({rating: -1}).limit(10).explain('executionStats');
 
+   }
+
+   public async getDriverPerformanceAnalytics(): Promise<any[]>{
+      const pipeline = [
+          {
+              $match: {
+                  status: 'COMPLETED'
+              }
+          },
+          {
+              $group: {
+                  _id: '$driverId',
+                  totalEarnings: {$sum: '$fare'},
+                  totalCompletedRides: {$sum: 1},
+              }
+          },
+          {
+              $lookup: {
+                  from: 'drivers',
+                  localField: '_id',
+                  foreignField: '_id',
+                  as: 'driverDetails'
+              }
+          },
+          {
+              $unwind: '$driverDetails'
+          },
+          {
+              $project: {
+                  _id: 0,
+                  driverId: '$_id',
+                  driverName: '$driverDetails.name',
+                  totalEarnings: {$round: ['$totalEarnings', 2]},
+                  totalCompletedRides: 1,
+                  avgRating: '$driverDetails.rating'
+              }
+          },
+          {
+              $sort: {
+                  totalEarning: -1
+              }
+          }
+      ];
+
+      return await this.riderCollection.aggregate(pipeline).toArray();
    }
 
 }
